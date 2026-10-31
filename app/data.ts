@@ -1,0 +1,18 @@
+import { getDb } from "@/db";import { folders,tasks } from "@/db/schema";import { eq } from "drizzle-orm";import { z } from "zod";
+const title=z.string().trim().min(1).max(200);
+const fields=z.object({title,notes:z.string().max(4000).optional(),folderId:z.string().max(100).optional(),due:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s).nullable().optional(),starred:z.boolean().optional(),done:z.boolean().optional()});
+export async function execute(action:string,args:unknown={}){
+ const db=getDb();const a=(args||{}) as Record<string,unknown>;
+ if(action==="list")return {folders:await db.select().from(folders).orderBy(folders.createdAt),tasks:await db.select().from(tasks).orderBy(tasks.createdAt)};
+ if(action==="create_folder"){const p=z.object({name:title,color:z.enum(["pink","blue","yellow","green","purple"]).default("pink")}).parse(a);const row={...p,id:crypto.randomUUID(),createdAt:new Date().toISOString()};await db.insert(folders).values(row);return row;}
+ if(action==="update_folder"){const id=z.string().parse(a.id);const p=z.object({name:title,color:z.enum(["pink","blue","yellow","green","purple"])}).parse(a);const rows=await db.update(folders).set(p).where(eq(folders.id,id)).returning();if(!rows.length)throw new Error("폴더를 찾을 수 없어요.");return rows[0];}
+ if(action==="delete_folder"){const id=z.string().parse(a.id);await db.batch([db.update(tasks).set({folderId:"inbox"}).where(eq(tasks.folderId,id)),db.delete(folders).where(eq(folders.id,id))]);return {ok:true};}
+ if(action==="create_task"||action==="update_task"){
+ const p=(action==="create_task"?fields:fields.partial()).parse(a);
+ if(p.folderId&&p.folderId!=="inbox"){if(!(await db.select().from(folders).where(eq(folders.id,p.folderId))).length)throw new Error("폴더를 찾을 수 없어요.");}
+ if(action==="create_task"){const row={notes:"",folderId:"inbox",due:null,starred:false,done:false,...p,title:p.title!,id:crypto.randomUUID(),createdAt:new Date().toISOString()};await db.insert(tasks).values(row);return row;}
+ const id=z.string().parse(a.id);const rows=await db.update(tasks).set(p).where(eq(tasks.id,id)).returning();if(!rows.length)throw new Error("할 일을 찾을 수 없어요.");return rows[0];}
+ if(action==="delete_task"){const id=z.string().parse(a.id);await db.delete(tasks).where(eq(tasks.id,id));return {ok:true};}
+ throw new Error("알 수 없는 작업이에요.");
+}
+

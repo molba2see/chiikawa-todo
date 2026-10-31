@@ -1,0 +1,3 @@
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+export const folders = sqliteTable("folders",{id:text("id").primaryKey(),name:text("name").notNull(),color:text("color").notNull(),createdAt:text("created_at").notNull()});
+export const tasks = sqliteTable("tasks",{id:text("id").primaryKey(),title:text("title").notNull(),notes:text("notes").notNull().default(""),folderId:text("folder_id").notNull().default("inbox"),due:text("due"),starred:integer("starred",{mode:"boolean"}).notNull().default(false),done:integer("done",{mode:"boolean"}).notNull().default(false),createdAt:text("created_at").notNull()});
