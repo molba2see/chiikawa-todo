@@ -1,3 +1,4 @@
+import {createGoogleAuth} from "./google-auth.mjs";
 import http from "node:http";
 import {DatabaseSync} from "node:sqlite";
 import {createHmac,timingSafeEqual,randomBytes,randomUUID} from "node:crypto";
@@ -10,6 +11,8 @@ if(!SECRET||SECRET.length<48)throw Error("BRIDGE_SECRET must contain at least 48
 const ORIGIN=process.env.PUBLIC_ORIGIN||"http://127.0.0.1:3080";
 const BRIDGE=process.env.LOGIN_ORIGIN||"https://chiikawa-little-todo-nov26.primekite4.chatgpt.site";
 const secure=ORIGIN.startsWith("https:");
+const allowedGoogleEmails=(process.env.ALLOWED_GOOGLE_EMAILS||"").split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
+const googleAuth=process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&allowedGoogleEmails.length?createGoogleAuth({clientId:process.env.GOOGLE_CLIENT_ID,clientSecret:process.env.GOOGLE_CLIENT_SECRET,allowedEmails:allowedGoogleEmails,origin:ORIGIN}):null;
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"web");
 const DB_PATH=process.env.DB_PATH||resolve("data/todo.sqlite");
 mkdirSync(dirname(DB_PATH),{recursive:true,mode:0o700});
@@ -19,12 +22,13 @@ db.exec("CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,name TEXT NOT NU
 const equal=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const sign=payload=>{const p=Buffer.from(JSON.stringify(payload)).toString("base64url");return p+"."+createHmac("sha256",SECRET).update(p).digest("base64url")};
 function verify(token,purpose){try{const [p,s,...extra]=(token||"").split(".");if(extra.length||!equal(s,createHmac("sha256",SECRET).update(p).digest("base64url")))return null;const d=JSON.parse(Buffer.from(p,"base64url").toString());if(d.purpose!==purpose||!Number.isFinite(d.exp)||d.exp<Date.now()/1000||d.exp>Date.now()/1000+(purpose==="login"?120:31*86400)||!d.sub)return null;return d}catch{return null}}
+db.exec("CREATE TABLE IF NOT EXISTS google_owners(email TEXT PRIMARY KEY,subject TEXT NOT NULL)");
 const usedTickets=new Map();
 const cookies=req=>Object.fromEntries((req.headers.cookie||"").split(";").map(v=>v.trim().split(/=(.*)/s).slice(0,2)));
 const sessionCookie=secure?"__Host-chi_session":"chi_session";
 const stateCookie=secure?"__Host-chi_state":"chi_state";
 const cookie=(name,value,seconds)=>name+"="+value+"; Path=/; HttpOnly; SameSite=Lax; Max-Age="+seconds+(secure?"; Secure":"");
-const authorized=req=>!!verify(cookies(req)[sessionCookie],"session");
+const authorized=req=>{const session=verify(cookies(req)[sessionCookie],"session");return !!session&&(!googleAuth||(session.provider==="google"&&allowedGoogleEmails.includes(session.email)))};
 const bridgeAuth=req=>equal(req.headers.authorization,"Bearer "+SECRET);
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};
 function json(res,status,data){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8"});res.end(JSON.stringify(data))}
@@ -72,12 +76,38 @@ const server=http.createServer(async(req,res)=>{
  try{
  const url=new URL(req.url,ORIGIN);
  if(url.pathname==="/healthz")return json(res,200,{ok:true});
+
+ if(url.pathname==="/api/auth/config")return json(res,200,{provider:googleAuth?"google":"chatgpt",signInPath:googleAuth?"/auth/google":"/signin-with-chatgpt?return_to=%2F"});
+ if(url.pathname==="/auth/google"){
+ if(!googleAuth)return json(res,503,{error:"Google 로그인 설정이 아직 완료되지 않았어요."});
+ const start=googleAuth.start();
+ return redirect(res,start.url,{"Set-Cookie":cookie(stateCookie,sign(start.transaction),300)});
+ }
+ if(url.pathname==="/auth/google/callback"){
+ if(!googleAuth)return json(res,503,{error:"Google 로그인 설정이 아직 완료되지 않았어요."});
+ const transaction=verify(cookies(req)[stateCookie],"google-state");
+ if(!transaction||usedTickets.has(transaction.state))return redirect(res,"/?auth_error=expired",{"Set-Cookie":cookie(stateCookie,"",0)});
+ for(const [key,exp] of usedTickets)if(exp<Date.now()/1000)usedTickets.delete(key);
+ usedTickets.set(transaction.state,transaction.exp);
+ try{
+ const user=await googleAuth.complete(url.searchParams,transaction);
+ const owner=db.prepare("SELECT subject FROM google_owners WHERE email=?").get(user.email);
+ if(owner&&owner.subject!==user.sub)throw Error("Google account subject mismatch");
+ if(!owner)db.prepare("INSERT INTO google_owners(email,subject) VALUES(?,?)").run(user.email,user.sub);
+ const token=sign({purpose:"session",provider:"google",email:user.email,sub:"google:"+user.sub,exp:Math.floor(Date.now()/1000)+30*86400,jti:randomUUID()});
+ return redirect(res,"/",{"Set-Cookie":[cookie(sessionCookie,token,30*86400),cookie(stateCookie,"",0)]});
+ }catch(e){const code=e.code==="account_not_allowed"?"account_not_allowed":e.code==="cancelled"?"cancelled":"failed";return redirect(res,"/?auth_error="+code,{"Set-Cookie":cookie(stateCookie,"",0)})}
+ }
+ if(url.pathname==="/auth/logout")return redirect(res,"/",{"Set-Cookie":cookie(sessionCookie,"",0)});
+
  if(url.pathname==="/signin-with-chatgpt"){
+ if(googleAuth)return redirect(res,"/auth/google");
  const state=randomBytes(24).toString("hex");
  const dest=new URL("/auth/ec2",BRIDGE);dest.searchParams.set("state",state);
  return redirect(res,dest.href,{"Set-Cookie":cookie(stateCookie,state,300)});
  }
  if(url.pathname==="/auth/callback"){
+ if(googleAuth)return redirect(res,"/auth/google");
  const state=url.searchParams.get("state"),ticket=verify(url.searchParams.get("ticket"),"login");
  if(!ticket||!ticket.jti||usedTickets.has(ticket.jti)||!state||!equal(state,cookies(req)[stateCookie])||ticket.state!==state)return json(res,401,{error:"로그인이 만료됐어요. 다시 로그인해 주세요."});
  for(const [key,exp] of usedTickets)if(exp<Date.now()/1000)usedTickets.delete(key);

@@ -175,3 +175,24 @@ footer{font-size:8px;flex-direction:column;padding:15px 0 13px;margin-top:20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+
+/* Original character-sheet artwork, framed without modifying its pixels. */
+.friend{display:block;overflow:hidden}
+.friends .friend{width:108px;height:138px}
+.friends .friend:nth-child(2){width:120px;height:148px}
+.friends .friend-usa{height:169px}
+.friend-controls{padding:10px 0 0}
+.friend-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;padding:5px 1px;color:#9b8a7b;font-size:10px}
+.friend-toggle>span:last-child{display:flex;gap:4px;align-items:center;color:#ab7f87}
+.friend-toggle:hover{background:transparent}
+.friend-picker{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:7px;padding:13px 0 4px}
+.friend-picker button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;padding:10px 3px;border:1px solid #ece4da;border-radius:8px;background:#fffefa;min-width:0}
+.friend-picker button.picked{background:#f8e9e9;border-color:#dbafb7}
+.friend-picker button>svg.friend{width:100%;max-width:65px;height:66px}
+.friend-picker button>span{font-size:9px;color:#8a7663;text-align:center}
+.friend-picker button>svg:not(.friend){position:absolute;top:5px;right:5px;color:#b27a88}
+.sidebar-friends .friend{width:52px;height:70px}
+@media(max-width:1100px){.friends .friend{width:87px;height:120px}.friends .friend:nth-child(2){width:96px;height:135px}.friends .friend-usa{height:146px}.friend-picker{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:850px){.friends .friend{width:66px;height:97px}.friends .friend:nth-child(2){width:74px;height:114px}.friends .friend-usa{height:122px}}
+@media(max-width:650px){.friends .friend{width:52px;height:87px}.friends .friend:nth-child(2){width:60px;height:108px}.friends .friend-usa{height:110px}.friend-picker{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.friend-picker button{padding:11px 5px}.friend-picker button>span{font-size:10px}.friend-picker button>svg.friend{height:67px}.friend-toggle{font-size:9px}}
+
