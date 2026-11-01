@@ -296,3 +296,7 @@ footer{background:#fff9f8b3;border-color:#e5cad3;margin-top:22px}
 .reaction-actions .cancel{font-size:11px;padding:8px 14px}
 @media(max-width:650px){.task-reaction{flex-basis:43px;min-width:43px}.task-reaction img{width:43px;height:42px}.task-reaction:not(.has-reaction){flex-basis:31px;min-width:31px}.reaction-dialog{max-width:calc(100% - 24px);width:460px;max-height:88dvh;padding:19px 15px 15px;border-radius:15px}.reaction-dialog h2{font-size:22px}.reaction-dialog .reaction-task-title{font-size:11px;margin-bottom:12px}.reaction-tabs{gap:2px}.reaction-tabs button{font-size:10px;padding:7px 8px}.reaction-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:46dvh}.reaction-grid>button{min-height:70px;padding:4px 2px}.reaction-grid>button>img{height:69px}.reaction-actions{gap:8px}.reaction-actions>span{font-size:9px}.reaction-remove{font-size:9px}}
 
+/* Keep the picker actions reachable on short mobile viewports. */
+.reaction-dialog[open]{display:flex;flex-direction:column}
+.reaction-grid{flex:1 1 auto;min-height:0}
+.reaction-heading,.reaction-dialog h2,.reaction-task-title,.reaction-tabs,.reaction-actions,.reaction-dialog>.form-error{flex-shrink:0}
