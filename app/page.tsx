@@ -1,1 +1,1 @@
-import Todo from "./todo";export default function Page(){return <Todo/>}
+import Todo from "./todo";import{ec2Config}from"./ec2-bridge";import{redirect}from"next/navigation";export const dynamic="force-dynamic";export default function Page(){const {origin}=ec2Config();if(origin)redirect(origin);return <Todo/>;}

@@ -1,0 +1,117 @@
+import http from "node:http";
+import {DatabaseSync} from "node:sqlite";
+import {createHmac,timingSafeEqual,randomBytes,randomUUID} from "node:crypto";
+import {mkdirSync,readFileSync,statSync} from "node:fs";
+import {resolve,extname,dirname} from "node:path";
+import {fileURLToPath} from "node:url";
+process.umask(0o077);
+const SECRET=process.env.BRIDGE_SECRET;
+if(!SECRET||SECRET.length<48)throw Error("BRIDGE_SECRET must contain at least 48 characters");
+const ORIGIN=process.env.PUBLIC_ORIGIN||"http://127.0.0.1:3080";
+const BRIDGE=process.env.LOGIN_ORIGIN||"https://chiikawa-little-todo-nov26.primekite4.chatgpt.site";
+const secure=ORIGIN.startsWith("https:");
+const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"web");
+const DB_PATH=process.env.DB_PATH||resolve("data/todo.sqlite");
+mkdirSync(dirname(DB_PATH),{recursive:true,mode:0o700});
+const db=new DatabaseSync(DB_PATH);
+db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
+db.exec("CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,name TEXT NOT NULL,color TEXT NOT NULL,createdAt TEXT NOT NULL); CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',folderId TEXT NOT NULL DEFAULT 'inbox',due TEXT,starred INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,createdAt TEXT NOT NULL); CREATE INDEX IF NOT EXISTS tasks_folder ON tasks(folderId);");
+const equal=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const sign=payload=>{const p=Buffer.from(JSON.stringify(payload)).toString("base64url");return p+"."+createHmac("sha256",SECRET).update(p).digest("base64url")};
+function verify(token,purpose){try{const [p,s,...extra]=(token||"").split(".");if(extra.length||!equal(s,createHmac("sha256",SECRET).update(p).digest("base64url")))return null;const d=JSON.parse(Buffer.from(p,"base64url").toString());if(d.purpose!==purpose||!Number.isFinite(d.exp)||d.exp<Date.now()/1000||d.exp>Date.now()/1000+(purpose==="login"?120:31*86400)||!d.sub)return null;return d}catch{return null}}
+const usedTickets=new Map();
+const cookies=req=>Object.fromEntries((req.headers.cookie||"").split(";").map(v=>v.trim().split(/=(.*)/s).slice(0,2)));
+const sessionCookie=secure?"__Host-chi_session":"chi_session";
+const stateCookie=secure?"__Host-chi_state":"chi_state";
+const cookie=(name,value,seconds)=>name+"="+value+"; Path=/; HttpOnly; SameSite=Lax; Max-Age="+seconds+(secure?"; Secure":"");
+const authorized=req=>!!verify(cookies(req)[sessionCookie],"session");
+const bridgeAuth=req=>equal(req.headers.authorization,"Bearer "+SECRET);
+const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};
+function json(res,status,data){res.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8"});res.end(JSON.stringify(data))}
+function redirect(res,url,extra={}){res.writeHead(303,{...headers,Location:url,...extra});res.end()}
+async function body(req){let data="";for await(const chunk of req){data+=chunk;if(Buffer.byteLength(data)>128*1024){const e=Error("요청이 너무 커요.");e.status=413;throw e}}try{return JSON.parse(data)}catch{throw Error("잘못된 요청이에요.")}}
+const text=(v,name,max=200)=>{if(typeof v!=="string"||!v.trim()||v.trim().length>max)throw Error(name+"을 확인해 주세요.");return v.trim()};
+const id=v=>text(v,"ID",100);
+const colors=["pink","blue","yellow","green","purple"];
+function folderArgs(a){return {name:text(a.name,"폴더 이름"),color:colors.includes(a.color)?a.color:(a.color===undefined?"pink":(()=>{throw Error("폴더 색을 확인해 주세요.")})())}}
+const taskRow=r=>({...r,done:!!r.done,starred:!!r.starred});
+function list(){return {folders:db.prepare("SELECT * FROM folders ORDER BY createdAt").all(),tasks:db.prepare("SELECT * FROM tasks ORDER BY createdAt").all().map(taskRow)}}
+function fields(a,partial=false){
+ const out={};
+ if(!partial||a.title!==undefined)out.title=text(a.title,"제목");
+ if(a.notes!==undefined){if(typeof a.notes!=="string"||a.notes.length>4000)throw Error("메모는 4000자까지 입력할 수 있어요.");out.notes=a.notes}
+ if(a.folderId!==undefined){out.folderId=id(a.folderId);if(out.folderId!=="inbox"&&!db.prepare("SELECT id FROM folders WHERE id=?").get(out.folderId))throw Error("폴더를 찾을 수 없어요.")}
+ if(a.due!==undefined){if(a.due!==null&&(typeof a.due!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(a.due)||!Number.isFinite(Date.parse(a.due))||new Date(a.due).toISOString().slice(0,10)!==a.due))throw Error("마감일을 확인해 주세요.");out.due=a.due}
+ for(const k of ["starred","done"])if(a[k]!==undefined){if(typeof a[k]!=="boolean")throw Error("상태를 확인해 주세요.");out[k]=Number(a[k])}
+ return out;
+}
+function execute(action,a={}){
+ if(!a||Array.isArray(a)||typeof a!=="object")throw Error("잘못된 요청이에요.");
+ if(action==="list")return list();
+ if(action==="create_folder"){const r={id:randomUUID(),...folderArgs(a),createdAt:new Date().toISOString()};db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(r.id,r.name,r.color,r.createdAt);return r}
+ if(action==="update_folder"){const key=id(a.id),f=folderArgs(a);if(!db.prepare("UPDATE folders SET name=?,color=? WHERE id=?").run(f.name,f.color,key).changes)throw Error("폴더를 찾을 수 없어요.");return db.prepare("SELECT * FROM folders WHERE id=?").get(key)}
+ if(action==="delete_folder"){const key=id(a.id);db.exec("BEGIN IMMEDIATE");try{db.prepare("UPDATE tasks SET folderId='inbox' WHERE folderId=?").run(key);db.prepare("DELETE FROM folders WHERE id=?").run(key);db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}return{ok:true}}
+ if(action==="create_task"){const r={id:randomUUID(),notes:"",folderId:"inbox",due:null,starred:0,done:0,createdAt:new Date().toISOString(),...fields(a)};db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt) VALUES(?,?,?,?,?,?,?,?)").run(r.id,r.title,r.notes,r.folderId,r.due,r.starred,r.done,r.createdAt);return taskRow(r)}
+ if(action==="update_task"){const key=id(a.id),f=fields(a,true),keys=Object.keys(f);if(!keys.length)throw Error("수정할 항목이 없어요.");if(!db.prepare("UPDATE tasks SET "+keys.map(k=>k+"=?").join(",")+" WHERE id=?").run(...keys.map(k=>f[k]),key).changes)throw Error("할 일을 찾을 수 없어요.");return taskRow(db.prepare("SELECT * FROM tasks WHERE id=?").get(key))}
+ if(action==="delete_task"){db.prepare("DELETE FROM tasks WHERE id=?").run(id(a.id));return{ok:true}}
+ throw Error("지원하지 않는 작업이에요.");
+}
+function importSnapshot(a){
+ if(!Array.isArray(a.folders)||!Array.isArray(a.tasks))throw Error("Invalid snapshot");
+ if(db.prepare("SELECT count(*) n FROM tasks").get().n||db.prepare("SELECT count(*) n FROM folders").get().n)throw Error("Import only allowed into empty database");
+ db.exec("BEGIN IMMEDIATE");
+ try{
+ for(const f of a.folders){const p=folderArgs(f);db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(id(f.id),p.name,p.color,text(f.createdAt,"생성일",100))}
+ for(const t of a.tasks){const p={notes:"",folderId:"inbox",due:null,starred:0,done:0,...fields(t)};db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt) VALUES(?,?,?,?,?,?,?,?)").run(id(t.id),p.title,p.notes,p.folderId,p.due,p.starred,p.done,text(t.createdAt,"생성일",100))}
+ db.exec("COMMIT");
+ }catch(e){db.exec("ROLLBACK");throw e}
+ return{folders:a.folders.length,tasks:a.tasks.length};
+}
+const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".png":"image/png",".svg":"image/svg+xml",".ico":"image/x-icon",".woff2":"font/woff2"};
+const server=http.createServer(async(req,res)=>{
+ try{
+ const url=new URL(req.url,ORIGIN);
+ if(url.pathname==="/healthz")return json(res,200,{ok:true});
+ if(url.pathname==="/signin-with-chatgpt"){
+ const state=randomBytes(24).toString("hex");
+ const dest=new URL("/auth/ec2",BRIDGE);dest.searchParams.set("state",state);
+ return redirect(res,dest.href,{"Set-Cookie":cookie(stateCookie,state,300)});
+ }
+ if(url.pathname==="/auth/callback"){
+ const state=url.searchParams.get("state"),ticket=verify(url.searchParams.get("ticket"),"login");
+ if(!ticket||!ticket.jti||usedTickets.has(ticket.jti)||!state||!equal(state,cookies(req)[stateCookie])||ticket.state!==state)return json(res,401,{error:"로그인이 만료됐어요. 다시 로그인해 주세요."});
+ for(const [key,exp] of usedTickets)if(exp<Date.now()/1000)usedTickets.delete(key);
+ usedTickets.set(ticket.jti,ticket.exp);
+ const token=sign({purpose:"session",sub:ticket.sub,exp:Math.floor(Date.now()/1000)+30*86400,jti:randomUUID()});
+ return redirect(res,"/",{"Set-Cookie":[cookie(sessionCookie,token,30*86400),cookie(stateCookie,"",0)]});
+ }
+ if(url.pathname==="/signout-with-chatgpt")return redirect(res,"/",{"Set-Cookie":cookie(sessionCookie,"",0)});
+ if(url.pathname==="/api/bridge"){
+ if(req.method!=="POST")return json(res,405,{error:"Method not allowed"});
+ if(!bridgeAuth(req))return json(res,401,{error:"Unauthorized"});
+ const b=await body(req);return json(res,200,execute(b.action,b.args));
+ }
+ if(url.pathname==="/api/import"){
+ if(req.method!=="POST"||!bridgeAuth(req))return json(res,401,{error:"Unauthorized"});
+ return json(res,200,importSnapshot(await body(req)));
+ }
+ if(url.pathname==="/api/data"){
+ if(!authorized(req))return json(res,401,{error:"로그인이 필요해요."});
+ if(req.method==="GET")return json(res,200,list());
+ if(req.method!=="POST")return json(res,405,{error:"Method not allowed"});
+ if(req.headers.origin!==ORIGIN)return json(res,403,{error:"허용되지 않은 요청이에요."});
+ const b=await body(req);return json(res,200,execute(b.action,b.args));
+ }
+ if(url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
+ if(!["GET","HEAD"].includes(req.method))return json(res,405,{error:"Method not allowed"});
+ let path=resolve(ROOT,"."+decodeURIComponent(url.pathname));
+ if(!path.startsWith(ROOT+"/")&&!path.startsWith(ROOT+"\\"))path=resolve(ROOT,"index.html");
+ try{if(!statSync(path).isFile())path=resolve(ROOT,"index.html")}catch{if(extname(path))return json(res,404,{error:"Not found"});path=resolve(ROOT,"index.html")}
+ const content=readFileSync(path);res.writeHead(200,{...headers,"Content-Type":types[extname(path)]||"application/octet-stream","Content-Length":content.length,"Cache-Control":path.includes("/assets/")||path.includes("\\assets\\")?"public, max-age=31536000, immutable":"no-cache"});res.end(req.method==="HEAD"?undefined:content);
+ }catch(e){json(res,e.status||400,{error:e.message||"요청을 처리하지 못했어요."})}
+});
+server.requestTimeout=15000;server.headersTimeout=10000;
+server.listen(Number(process.env.PORT||3080),process.env.HOST||"127.0.0.1",()=>console.log("Chiikawa listening on "+(process.env.PORT||3080)));
+for(const signal of ["SIGTERM","SIGINT"])process.on(signal,()=>server.close(()=>{db.close();process.exit(0)}));
+
+
