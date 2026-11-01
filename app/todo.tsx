@@ -14,9 +14,6 @@ export const FRIENDS=[
  {id:"momonga",name:"모몽가",x:1035,w:419,h:391},
  {id:"kani",name:"카니",x:3456,w:310,h:424},
  {id:"rakko",name:"랏코",x:2289,w:340,h:362},
- {id:"pochette",name:"포셰트 갑옷 아저씨",x:1776,w:161,h:427},
- {id:"work-armor",name:"노동 갑옷 아저씨",x:1947,w:161,h:427},
- {id:"ramen-armor",name:"라멘 갑옷 아저씨",x:2119,w:161,h:427},
  {id:"pajamas",name:"파자마 파티즈",x:3037,w:415,h:333},
 ];
 export function Friend({kind="chi",size=110}:{kind?:string;size?:number}){
@@ -67,7 +64,7 @@ return <div className="app">
 <header><div className="breadcrumb"><button className="icon mobile-menu" aria-label="폴더 메뉴 열기" onClick={()=>setMobile(true)}><Menu size={21}/></button><span>할 일 노트</span><ChevronRight size={14}/><strong>{title}</strong></div><span className="cloud"><Cloud size={16}/>{loading?"불러오는 중":online?"저장됨":"연결 확인 필요"}</span></header>
 <div className="content">
 <div className="page-top"><div className="heading-stickers" aria-hidden="true"><Sticker index={0}/><Sticker index={20}/></div><div><div className="eyebrow">{new Date().toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long",timeZone:"Asia/Seoul"})}</div><h1>{title}</h1><p>{view==="today"?"오늘 마감인 할 일을 모았어요.":view==="starred"?"별표로 표시한 할 일이에요.":view==="done"?"완료한 일을 확인할 수 있어요.":currentFolder?"이 폴더에 담긴 할 일을 확인하세요.":"폴더별로 정리하고 하나씩 체크하세요."}</p></div><button className="primary top-add" onClick={()=>openTask()} disabled={auth||loading}><Plus size={18}/> 할 일 추가</button></div>
-<section className="hero"><div className="hero-copy"><span className="hero-label">오늘의 체크리스트</span><h2>{incomplete.filter(t=>t.due===dated).length}개</h2><p>오늘 마감인 할 일{incomplete.some(t=>t.due&&t.due<dated)&&<> · 기한 지남 {incomplete.filter(t=>t.due&&t.due<dated).length}개</>}</p><button className="hero-link" onClick={()=>go("today")}>오늘 할 일 보기 <ChevronRight size={15}/></button></div><div className="cast-parade" aria-label="먼작귀 캐릭터 전원">{FRIENDS.map(f=><div className={"cast-member cast-"+f.id} key={f.id}><Friend kind={f.id} size={98}/></div>)}</div><div className="banner-stickers" aria-hidden="true"><Sticker index={13}/><Sticker index={36}/></div></section>
+<section className="hero"><div className="hero-copy"><span className="hero-label">오늘의 체크리스트</span><h2>{incomplete.filter(t=>t.due===dated).length}개</h2><p>오늘 마감인 할 일{incomplete.some(t=>t.due&&t.due<dated)&&<> · 기한 지남 {incomplete.filter(t=>t.due&&t.due<dated).length}개</>}</p><button className="hero-link" onClick={()=>go("today")}>오늘 할 일 보기 <ChevronRight size={15}/></button></div><div className="cast-parade" aria-label="치이카와, 하치와레, 우사기">{FRIENDS.slice(0,3).map(f=><div className={"cast-member cast-"+f.id} key={f.id}><Friend kind={f.id} size={130}/></div>)}</div></section>
 <div className="summary"><div className="summary-text"><span><strong>전체 진행률</strong><small>{data.tasks.length?<>전체 {data.tasks.length}개 중 <b>{completed.length}개</b> 완료</>:"등록한 할 일이 없어요"}</small></span></div><div className="progress-area"><div className="progress-label"><span>완료</span><strong>{percent}%</strong></div><div className="progress-track"><div style={{width:percent+"%"}}/></div></div></div>
 {auth&&<div className="notice">나만의 노트를 열려면 로그인해 주세요. <a href={login.signInPath} target="_top">{login.provider==="google"?"Google로 로그인":"ChatGPT로 로그인"} <ArrowUpRight size={15}/></a></div>}
 {error&&<div className="notice error" role="alert"><span>{error.length>150?"내용을 확인하고 다시 시도해 주세요.":error}</span><button onClick={()=>refresh()}><RefreshCw size={15}/> 다시 불러오기</button></div>}
