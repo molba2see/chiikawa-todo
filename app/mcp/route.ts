@@ -1,7 +1,7 @@
 import {execute} from "@/app/data";
 export const dynamic="force-dynamic";
 const text={type:"string"};const colors={type:"string",enum:["pink","blue","yellow","green","purple"]};
-const props={title:{type:"string",description:"할 일 제목"},notes:text,folderId:text,due:{type:["string","null"],description:"YYYY-MM-DD, 날짜 제거 시 null"},starred:{type:"boolean"},done:{type:"boolean"}};
+const props={title:{type:"string",description:"할 일 제목"},notes:text,folderId:text,due:{type:["string","null"],description:"YYYY-MM-DD, 날짜 제거 시 null"},starred:{type:"boolean"},done:{type:"boolean"},reaction:{type:["string","null"],description:"완료 후 감정 스티커 ID. chi-01~10, hachi-01~10, momonga-01~10, usa-01~10. null은 지우기."}};
 const tool=(name:string,description:string,properties:object,required:string[]=[])=>({name,description,inputSchema:{type:"object",properties,required,additionalProperties:false}});
 const tools=[tool("list","모든 폴더와 할 일을 조회합니다.",{}),tool("create_task","할 일을 추가합니다.",props,["title"]),tool("update_task","ID로 할 일의 제목, 메모, 폴더, 기한, 중요 또는 완료 상태를 변경합니다.",{id:text,...props},["id"]),tool("delete_task","요청한 할 일을 삭제합니다.",{id:text},["id"]),tool("create_folder","할 일 폴더를 만듭니다.",{name:text,color:colors},["name"]),tool("update_folder","폴더 이름과 색을 변경합니다.",{id:text,name:text,color:colors},["id","name","color"]),tool("delete_folder","폴더를 삭제하고 안의 할 일은 기본 보관함으로 옮깁니다.",{id:text},["id"])];
 export async function POST(req:Request){

@@ -1,0 +1,2 @@
+ALTER TABLE tasks ADD COLUMN reaction TEXT DEFAULT NULL;
+

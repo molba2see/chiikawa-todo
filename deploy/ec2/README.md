@@ -10,3 +10,5 @@ The EC2 database is separate from the original D1 database. Import a current sna
 
 EC2 uses Free Plan credits rather than perpetual free compute. Check AWS Billing before the free plan expires. No paid-plan upgrade is part of this deployment.
 
+
+Completion reactions: tasks.reaction stores a nullable sticker ID (chi/hachi/momonga/usa, 01 through 10). The additive EC2 migration preserves older tasks and starts them with no reaction. Undoing completion clears the reaction. The static sticker wall is replaced by an optional dialog after completion; completed tasks can reopen it to change or remove a reaction.

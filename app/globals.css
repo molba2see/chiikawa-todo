@@ -268,3 +268,31 @@ footer{background:#fff9f8b3;border-color:#e5cad3;margin-top:22px}
 @media(max-width:650px){.hero{display:flex;min-height:174px;padding:20px 13px;gap:9px}.hero-copy{display:block;min-width:88px;max-width:112px;padding:0}.hero-label{font-size:10px}.hero h2{font-size:30px;padding:0}.hero p{font-size:9px;max-width:112px}.hero-link{font-size:9px;gap:1px;margin-top:10px}.cast-parade{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:0;flex:1}.cast-member .friend{height:112px}.sidebar-friends .friend{height:56px}}
 @media(max-width:370px){.hero{gap:6px;padding:18px 10px;min-height:160px}.hero-copy{min-width:80px;max-width:94px}.cast-member .friend{height:98px}}
 
+
+.task-reaction{display:flex;align-items:center;justify-content:center;flex:0 0 54px;min-height:45px;padding:2px;border-radius:8px;color:#b49b9c;gap:3px}
+.task-reaction:not(.has-reaction){flex-direction:column;font-size:8px;min-width:40px;flex-basis:40px}
+.task-reaction:hover{background:#fbebef;color:#ab7182}
+.task-reaction img{display:block;object-fit:contain;width:54px;height:48px}
+.reaction-dialog{width:610px;max-width:calc(100% - 32px);max-height:86dvh;padding:25px 26px 18px;border:1px solid #e7ccd3;border-radius:19px;background:#fffcf8;color:var(--ink);box-shadow:0 18px 80px #47352a33;overflow:hidden}
+.reaction-dialog:not([open]){display:none}
+.reaction-dialog::backdrop{background:#49382e62;backdrop-filter:blur(2px)}
+.reaction-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.reaction-check{display:grid;place-items:center;width:37px;height:37px;border-radius:50%;background:#edf1e5;color:#91a37b}
+.reaction-heading>.icon{color:#ab9688}
+.reaction-dialog h2{font-family:"Gowun Dodum",sans-serif;font-size:24px;font-weight:600;letter-spacing:-.6px}
+.reaction-dialog .reaction-task-title{font-size:12px;color:#9e8b7a;margin:9px 0 17px;line-height:1.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reaction-tabs{display:flex;gap:5px;margin-bottom:13px;overflow-x:auto;padding:2px}
+.reaction-tabs button{white-space:nowrap;padding:7px 10px;border-radius:6px;font-size:11px;color:#a08a7e}
+.reaction-tabs button.active{background:#f5e2e9;color:#b0798a}
+.reaction-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:45dvh;min-height:100px;overflow-y:auto;overscroll-behavior:contain;padding:4px 5px 8px 3px;background:#faf3f5;border-radius:10px}
+.reaction-grid>button{position:relative;min-width:0;border:1.5px solid transparent;border-radius:9px;padding:5px 3px;background:#fffcfa;min-height:91px}
+.reaction-grid>button:hover{background:#fff3e9;border-color:#e8c4c5}
+.reaction-grid>button.selected{background:#fbe7ed;border-color:#ce94a6}
+.reaction-grid>button>img{display:block;width:100%;height:86px;object-fit:contain}
+.reaction-grid>button>svg{position:absolute;right:4px;top:4px;color:#ad6a80;background:#fff8fa;border-radius:50%;padding:1px}
+.reaction-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px}
+.reaction-actions>span{flex:1;font-size:10px;color:#af9a8a;text-align:right}
+.reaction-remove{font-size:10px;color:#b18489;padding:6px 0}
+.reaction-actions .cancel{font-size:11px;padding:8px 14px}
+@media(max-width:650px){.task-reaction{flex-basis:43px;min-width:43px}.task-reaction img{width:43px;height:42px}.task-reaction:not(.has-reaction){flex-basis:31px;min-width:31px}.reaction-dialog{max-width:calc(100% - 24px);width:460px;max-height:88dvh;padding:19px 15px 15px;border-radius:15px}.reaction-dialog h2{font-size:22px}.reaction-dialog .reaction-task-title{font-size:11px;margin-bottom:12px}.reaction-tabs{gap:2px}.reaction-tabs button{font-size:10px;padding:7px 8px}.reaction-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:46dvh}.reaction-grid>button{min-height:70px;padding:4px 2px}.reaction-grid>button>img{height:69px}.reaction-actions{gap:8px}.reaction-actions>span{font-size:9px}.reaction-remove{font-size:9px}}
+
