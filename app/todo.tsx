@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
 import {STICKERS} from "./stickers";
+import ThemeSwitch from "./theme-switch";
 import ReactionPicker,{reactionSticker} from "./reaction-picker";
 import {Folder,Plus,Search,Sun,Star,Check,ChevronRight,Inbox,MoreHorizontal,X,Cloud,ArrowUpRight,Trash2,RefreshCw,Menu,SmilePlus} from "lucide-react";
 type F={id:string;name:string;color:string};type T={id:string;title:string;notes:string;folderId:string;due:string|null;done:boolean;starred:boolean;createdAt:string;reaction?:string|null};
@@ -67,7 +68,7 @@ return <div className="app">
 <div className="sidebar-bottom"><div className="sidebar-friends">{FRIENDS.map(f=><Friend key={f.id} kind={f.id} size={48}/>)}</div><div className="private"><span className="dot"/><span>비공개</span></div></div>
 </aside>
 <main className="character-overload">
-<header><div className="breadcrumb"><button className="icon mobile-menu" aria-label="폴더 메뉴 열기" onClick={()=>setMobile(true)}><Menu size={21}/></button><span>할 일 노트</span><ChevronRight size={14}/><strong>{title}</strong></div><span className="cloud"><Cloud size={16}/>{loading?"불러오는 중":online?"저장됨":"연결 확인 필요"}</span></header>
+<header><div className="breadcrumb"><button className="icon mobile-menu" aria-label="폴더 메뉴 열기" onClick={()=>setMobile(true)}><Menu size={21}/></button><span>할 일 노트</span><ChevronRight size={14}/><strong>{title}</strong></div><div className="header-actions"><ThemeSwitch/><span className="cloud"><Cloud size={16}/>{loading?"불러오는 중":online?"저장됨":"연결 확인 필요"}</span></div></header>
 <div className="content">
 <div className="page-top"><div className="heading-stickers" aria-hidden="true"><Sticker index={0}/><Sticker index={20}/></div><div><div className="eyebrow">{new Date().toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long",timeZone:"Asia/Seoul"})}</div><h1>{title}</h1><p>{view==="today"?"오늘 마감인 할 일을 모았어요.":view==="starred"?"별표로 표시한 할 일이에요.":view==="done"?"완료한 일을 확인할 수 있어요.":currentFolder?"이 폴더에 담긴 할 일을 확인하세요.":"폴더별로 정리하고 하나씩 체크하세요."}</p></div><button className="primary top-add" onClick={()=>openTask()} disabled={loading}><Plus size={18}/> 할 일 추가</button></div>
 <section className="hero"><div className="hero-copy"><span className="hero-label">오늘의 체크리스트</span><h2>{incomplete.filter(t=>t.due===dated).length}개</h2><p>오늘 마감인 할 일{incomplete.some(t=>t.due&&t.due<dated)&&<> · 기한 지남 {incomplete.filter(t=>t.due&&t.due<dated).length}개</>}</p><button className="hero-link" onClick={()=>go("today")}>오늘 할 일 보기 <ChevronRight size={15}/></button></div><div className="cast-parade" aria-label="치이카와, 하치와레, 우사기">{FRIENDS.slice(0,3).map(f=><div className={"cast-member cast-"+f.id} key={f.id}><Friend kind={f.id} size={130}/></div>)}</div></section>
