@@ -21,10 +21,20 @@ try{
  const failedImport=await request("/api/import",{method:"POST",headers:{Authorization:"Bearer "+secret},body:JSON.stringify({folders:[{id:"f",name:"test",color:"blue",createdAt:"2026-11-01"}],tasks:[{id:"t",title:"invalid",folderId:"missing"}]})});
  assert.equal(failedImport.status,400);assert.equal((await bridge("list")).data.folders.length,0);
  const f=await bridge("create_folder",{name:"시험",color:"blue"});assert.equal(f.status,200);
- const t=await bridge("create_task",{title:"실제 저장 테스트",folderId:f.data.id,due:"2026-11-01"});assert.equal(t.status,200);
+ const t=await bridge("create_task",{title:"실제 저장 테스트",folderId:f.data.id,due:"2026-11-01",scheduledFor:null});assert.equal(t.status,200);
  assert.equal((await bridge("create_task",{title:"오류",due:"2026-02-31"})).status,400);
  assert.equal((await bridge("create_task",{title:"오류",folderId:"missing"})).status,400);
  assert.equal((await bridge("create_task",{title:"  "})).status,400);
+ assert.equal((await bridge("create_task",{title:"bad day",scheduledFor:"2026-02-31"})).status,400);
+ const planned=await bridge("create_task",{title:"달력 판정",scheduledFor:new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"})});assert.equal(planned.status,200);assert.equal(planned.data.completedAt,null);
+ const firstComplete=await bridge("update_task",{id:planned.data.id,done:true});assert.ok(firstComplete.data.completedAt);
+ const repeated=await bridge("update_task",{id:planned.data.id,done:true});assert.equal(repeated.data.completedAt,firstComplete.data.completedAt);
+ assert.ok((await bridge("list")).data.activity.days.some(d=>d.date===planned.data.scheduledFor&&d.status==="raid"));
+ await bridge("update_task",{id:planned.data.id,done:false});assert.equal((await bridge("list")).data.tasks.find(t=>t.id===planned.data.id).completedAt,null);
+ await bridge("update_task",{id:planned.data.id,scheduledFor:"2026-01-01",done:true});assert.equal((await bridge("list")).data.activity.days.find(d=>d.date==="2026-01-01").status,"pending");
+ await bridge("update_task",{id:planned.data.id,scheduledFor:null});assert.ok(!(await bridge("list")).data.activity.days.some(d=>d.date==="2026-01-01"));
+ await bridge("delete_task",{id:planned.data.id});
+
  assert.equal((await bridge("update_task",{id:t.data.id,reaction:"chi-01"})).status,400);
  const finished=await bridge("update_task",{id:t.data.id,done:true,starred:true,reaction:"chi-01"});assert.equal(finished.data.done,true);assert.equal(finished.data.reaction,"chi-01");
  assert.equal((await bridge("update_task",{id:t.data.id,reaction:"../../private"})).status,400);

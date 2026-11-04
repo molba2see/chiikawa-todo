@@ -1,0 +1,3 @@
+ALTER TABLE tasks ADD COLUMN scheduledFor TEXT DEFAULT NULL;
+ALTER TABLE tasks ADD COLUMN completedAt TEXT DEFAULT NULL;
+UPDATE tasks SET scheduledFor=due WHERE due IS NOT NULL;
