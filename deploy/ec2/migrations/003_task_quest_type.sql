@@ -1,0 +1,1 @@
+ALTER TABLE tasks ADD COLUMN questType TEXT NOT NULL DEFAULT 'general';

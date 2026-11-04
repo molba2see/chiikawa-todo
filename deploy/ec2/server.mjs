@@ -1,6 +1,7 @@
 import {createGoogleAuth} from "./google-auth.mjs";
 import http from "node:http";
 import {kstDay,completionChange,summarizeActivity} from "./activity.mjs";
+import {QUEST_IDS} from "./quest-catalog.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {createHmac,timingSafeEqual,randomBytes,randomUUID} from "node:crypto";
 import {mkdirSync,readFileSync,statSync} from "node:fs";
@@ -22,6 +23,7 @@ db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=50
 db.exec("CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,name TEXT NOT NULL,color TEXT NOT NULL,createdAt TEXT NOT NULL); CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',folderId TEXT NOT NULL DEFAULT 'inbox',due TEXT,starred INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,createdAt TEXT NOT NULL); CREATE INDEX IF NOT EXISTS tasks_folder ON tasks(folderId);");
 if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="reaction"))db.exec(readFileSync(new URL("./migrations/001_task_reaction.sql",import.meta.url),"utf8"));
 if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="scheduledFor")){db.exec("BEGIN IMMEDIATE");try{db.exec(readFileSync(new URL("./migrations/002_task_activity.sql",import.meta.url),"utf8"));db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}}
+if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="questType"))db.exec(readFileSync(new URL("./migrations/003_task_quest_type.sql",import.meta.url),"utf8"));
 const equal=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const sign=payload=>{const p=Buffer.from(JSON.stringify(payload)).toString("base64url");return p+"."+createHmac("sha256",SECRET).update(p).digest("base64url")};
 function verify(token,purpose){try{const [p,s,...extra]=(token||"").split(".");if(extra.length||!equal(s,createHmac("sha256",SECRET).update(p).digest("base64url")))return null;const d=JSON.parse(Buffer.from(p,"base64url").toString());if(d.purpose!==purpose||!Number.isFinite(d.exp)||d.exp<Date.now()/1000||d.exp>Date.now()/1000+(purpose==="login"?120:31*86400)||!d.sub)return null;return d}catch{return null}}
@@ -50,6 +52,7 @@ function fields(a,partial=false){
  if(a.folderId!==undefined){out.folderId=id(a.folderId);if(out.folderId!=="inbox"&&!db.prepare("SELECT id FROM folders WHERE id=?").get(out.folderId))throw Error("폴더를 찾을 수 없어요.")}
  if(a.due!==undefined){if(a.due!==null&&(typeof a.due!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(a.due)||!Number.isFinite(Date.parse(a.due))||new Date(a.due).toISOString().slice(0,10)!==a.due))throw Error("마감일을 확인해 주세요.");out.due=a.due}
  if(a.scheduledFor!==undefined){if(a.scheduledFor!==null&&(typeof a.scheduledFor!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(a.scheduledFor)||!Number.isFinite(Date.parse(a.scheduledFor))||new Date(a.scheduledFor).toISOString().slice(0,10)!==a.scheduledFor))throw Error("할 날짜를 확인해 주세요.");out.scheduledFor=a.scheduledFor}
+ if(a.questType!==undefined){if(!QUEST_IDS.includes(a.questType))throw Error("퀘스트 종류를 확인해 주세요.");out.questType=a.questType}
  if(a.reaction!==undefined){if(a.reaction!==null&&(typeof a.reaction!=="string"||!/^(chi|hachi|momonga|usa)-(0[1-9]|10)$/.test(a.reaction)))throw Error("감정 스티커를 확인해 주세요.");out.reaction=a.reaction}
  for(const k of ["starred","done"])if(a[k]!==undefined){if(typeof a[k]!=="boolean")throw Error("상태를 확인해 주세요.");out[k]=Number(a[k])}
  return out;
@@ -60,7 +63,7 @@ function execute(action,a={}){
  if(action==="create_folder"){const r={id:randomUUID(),...folderArgs(a),createdAt:new Date().toISOString()};db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(r.id,r.name,r.color,r.createdAt);return r}
  if(action==="update_folder"){const key=id(a.id),f=folderArgs(a);if(!db.prepare("UPDATE folders SET name=?,color=? WHERE id=?").run(f.name,f.color,key).changes)throw Error("폴더를 찾을 수 없어요.");return db.prepare("SELECT * FROM folders WHERE id=?").get(key)}
  if(action==="delete_folder"){const key=id(a.id);db.exec("BEGIN IMMEDIATE");try{db.prepare("UPDATE tasks SET folderId='inbox' WHERE folderId=?").run(key);db.prepare("DELETE FROM folders WHERE id=?").run(key);db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}return{ok:true}}
- if(action==="create_task"){const r={id:randomUUID(),notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,scheduledFor:kstDay(),completedAt:null,createdAt:new Date().toISOString(),...fields(a)};Object.assign(r,completionChange(null,r));if(r.reaction&&!r.done)throw Error("완료한 할 일에만 감정을 남길 수 있어요.");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(r.id,r.title,r.notes,r.folderId,r.due,r.starred,r.done,r.createdAt,r.reaction,r.scheduledFor,r.completedAt);return taskRow(r)}
+ if(action==="create_task"){const r={id:randomUUID(),notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,questType:"general",scheduledFor:kstDay(),completedAt:null,createdAt:new Date().toISOString(),...fields(a)};Object.assign(r,completionChange(null,r));if(r.reaction&&!r.done)throw Error("완료한 할 일에만 감정을 남길 수 있어요.");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt,questType) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(r.id,r.title,r.notes,r.folderId,r.due,r.starred,r.done,r.createdAt,r.reaction,r.scheduledFor,r.completedAt,r.questType);return taskRow(r)}
  if(action==="update_task"){const key=id(a.id),f=fields(a,true),current=db.prepare("SELECT * FROM tasks WHERE id=?").get(key);if(!current)throw Error("할 일을 찾을 수 없어요.");Object.assign(f,completionChange(current,f));if(f.reaction&&!(f.done??current.done))throw Error("완료한 할 일에만 감정을 남길 수 있어요.");const keys=Object.keys(f);if(!keys.length)throw Error("수정할 항목이 없어요.");if(!db.prepare("UPDATE tasks SET "+keys.map(k=>k+"=?").join(",")+" WHERE id=?").run(...keys.map(k=>f[k]),key).changes)throw Error("할 일을 찾을 수 없어요.");return taskRow(db.prepare("SELECT * FROM tasks WHERE id=?").get(key))}
  if(action==="delete_task"){db.prepare("DELETE FROM tasks WHERE id=?").run(id(a.id));return{ok:true}}
  throw Error("지원하지 않는 작업이에요.");
@@ -71,7 +74,7 @@ function importSnapshot(a){
  db.exec("BEGIN IMMEDIATE");
  try{
  for(const f of a.folders){const p=folderArgs(f);db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(id(f.id),p.name,p.color,text(f.createdAt,"생성일",100))}
- for(const t of a.tasks){const p={notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,scheduledFor:t.scheduledFor??t.due??null,completedAt:null,...fields(t)};if(p.reaction&&!p.done)throw Error("Invalid reaction on incomplete task");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(id(t.id),p.title,p.notes,p.folderId,p.due,p.starred,p.done,text(t.createdAt,"생성일",100),p.reaction,p.scheduledFor,p.completedAt)}
+ for(const t of a.tasks){const p={notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,questType:"general",scheduledFor:t.scheduledFor??t.due??null,completedAt:null,...fields(t)};if(p.reaction&&!p.done)throw Error("Invalid reaction on incomplete task");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt,questType) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id(t.id),p.title,p.notes,p.folderId,p.due,p.starred,p.done,text(t.createdAt,"생성일",100),p.reaction,p.scheduledFor,p.completedAt,p.questType)}
  db.exec("COMMIT");
  }catch(e){db.exec("ROLLBACK");throw e}
  return{folders:a.folders.length,tasks:a.tasks.length};

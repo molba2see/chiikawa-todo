@@ -1,0 +1,10 @@
+export type QuestId="general"|"weeding"|"raid"|"work"|"alcohol";
+export type QuestType={id:QuestId;name:string;description:string;license:string|null};
+export type WorldLicense={id:string;name:string;original:string;questType:QuestId;requiredDays:number;description:string;character:{name:string;x:number;w:number;h:number}};
+export type LicenseProgress=WorldLicense&{count:number;earnedOn:string|null};
+export const QUEST_TYPES:QuestType[];
+export const QUEST_IDS:QuestId[];
+export const WORLD_LICENSES:WorldLicense[];
+export const LICENSE_SOURCE:string;
+export function questType(id?:string|null):QuestType;
+export function questLicenseProgress(tasks:readonly {done:boolean|number;completedAt?:string|null;questType?:string|null}[],today:string):{questProgress:(QuestType&{days:number})[];licenses:LicenseProgress[]};

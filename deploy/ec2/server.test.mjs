@@ -25,6 +25,11 @@ try{
  assert.equal((await bridge("create_task",{title:"오류",due:"2026-02-31"})).status,400);
  assert.equal((await bridge("create_task",{title:"오류",folderId:"missing"})).status,400);
  assert.equal((await bridge("create_task",{title:"  "})).status,400);
+ assert.equal((await bridge("create_task",{title:"bad quest",questType:"fake"})).status,400);
+ assert.equal((await bridge("update_task",{id:t.data.id,questType:"fake"})).status,400);
+ assert.equal(t.data.questType,"general");
+ assert.equal((await bridge("update_task",{id:t.data.id,questType:"work"})).data.questType,"work");
+
  assert.equal((await bridge("create_task",{title:"bad day",scheduledFor:"2026-02-31"})).status,400);
  const planned=await bridge("create_task",{title:"달력 판정",scheduledFor:new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"})});assert.equal(planned.status,200);assert.equal(planned.data.completedAt,null);
  const firstComplete=await bridge("update_task",{id:planned.data.id,done:true});assert.ok(firstComplete.data.completedAt);
@@ -62,7 +67,7 @@ try{
  const favicon=await request("/favicon.svg");assert.equal(favicon.status,200);assert.equal(favicon.headers.get("content-type"),"image/svg+xml");assert.ok((await favicon.text()).includes("data:image/png;base64,"));
  const image=await request("/characters/chiikawa.png");assert.equal(image.status,200);assert.equal(image.headers.get("content-type"),"image/png");
  await stop();await start();
- const persisted=(await bridge("list")).data.tasks[0];assert.equal(persisted.title,"브라우저 저장");assert.equal(persisted.done,true);assert.equal(persisted.reaction,"usa-07");
+ const persisted=(await bridge("list")).data.tasks[0];assert.equal(persisted.title,"브라우저 저장");assert.equal(persisted.done,true);assert.equal(persisted.reaction,"usa-07");assert.equal(persisted.questType,"work");assert.equal((await bridge("list")).data.activity.licenses.find(l=>l.id==="work").count,1);
  await bridge("delete_task",{id:t.data.id});assert.equal((await bridge("list")).data.tasks.length,0);
  await stop();dbPath=join(dir,"legacy.sqlite");const legacy=new DatabaseSync(dbPath);legacy.exec("CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',folderId TEXT NOT NULL DEFAULT 'inbox',due TEXT,starred INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,createdAt TEXT NOT NULL)");legacy.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt) VALUES(?,?,?,?,?,?,?,?)").run("old-task","기존 할 일 유지","메모","inbox",null,0,0,"2026-11-01");legacy.close();
  await start();const migrated=(await bridge("list")).data.tasks[0];assert.equal(migrated.title,"기존 할 일 유지");assert.equal(migrated.notes,"메모");assert.equal(migrated.reaction,null);

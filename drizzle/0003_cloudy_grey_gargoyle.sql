@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` ADD `quest_type` text DEFAULT 'general' NOT NULL;

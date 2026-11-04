@@ -1,3 +1,4 @@
+import {questLicenseProgress} from "./quest-catalog.mjs";
 export function kstDay(value=new Date()){return new Date(value).toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"})}
 export function completionChange(current,fields,now=new Date().toISOString()){
  if(fields.done===false||fields.done===0)return {completedAt:null,reaction:null};
@@ -14,5 +15,5 @@ export function summarizeActivity(tasks,today=kstDay()){
  });
  const weed=days.filter(d=>d.date<=today&&(d.status==="weed"||d.status==="raid")),raid=days.filter(d=>d.date<=today&&d.status==="raid");
  const certificates=["weed","raid"].flatMap(kind=>[3,10,30].map((threshold,index)=>{const successful=kind==="weed"?weed:raid;return {id:kind+"-"+threshold,kind,grade:3-index,threshold,count:successful.length,earnedOn:successful[threshold-1]?.date||null}}));
- return {today,days,weedDays:weed.length,raidDays:raid.length,certificates};
+ return {today,days,weedDays:weed.length,raidDays:raid.length,certificates,...questLicenseProgress(tasks,today)};
 }
