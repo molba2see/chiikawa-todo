@@ -7,8 +7,8 @@ export async function execute(action:string,args:unknown={}){
  if(ec2Config().origin)return ec2Execute(action,args);
  const db=getDb();const a=(args||{}) as Record<string,unknown>;
  if(action==="list"){const rows=await db.select().from(tasks).orderBy(tasks.createdAt);return {folders:await db.select().from(folders).orderBy(folders.createdAt),tasks:rows,activity:summarizeActivity(rows)}}
- if(action==="create_folder"){const p=z.object({name:title,color:z.enum(["pink","blue","yellow","green","purple"]).default("pink")}).parse(a);const row={...p,id:crypto.randomUUID(),createdAt:new Date().toISOString()};await db.insert(folders).values(row);return row;}
- if(action==="update_folder"){const id=z.string().parse(a.id);const p=z.object({name:title,color:z.enum(["pink","blue","yellow","green","purple"])}).parse(a);const rows=await db.update(folders).set(p).where(eq(folders.id,id)).returning();if(!rows.length)throw new Error("폴더를 찾을 수 없어요.");return rows[0];}
+ if(action==="create_folder"){const p=z.object({agentId:z.enum(["usa","shisa","kuri","rakko","hachi"]).nullable().optional(),name:title,color:z.enum(["pink","blue","yellow","green","purple"]).default("pink")}).parse(a);const row={...p,id:crypto.randomUUID(),createdAt:new Date().toISOString()};await db.insert(folders).values(row);return row;}
+ if(action==="update_folder"){const id=z.string().parse(a.id);const p=z.object({agentId:z.enum(["usa","shisa","kuri","rakko","hachi"]).nullable().optional(),name:title,color:z.enum(["pink","blue","yellow","green","purple"])}).parse(a);const rows=await db.update(folders).set(p).where(eq(folders.id,id)).returning();if(!rows.length)throw new Error("폴더를 찾을 수 없어요.");return rows[0];}
  if(action==="delete_folder"){const id=z.string().parse(a.id);await db.batch([db.update(tasks).set({folderId:"inbox"}).where(eq(tasks.folderId,id)),db.delete(folders).where(eq(folders.id,id))]);return {ok:true};}
  if(action==="create_task"||action==="update_task"){
  const p=(action==="create_task"?fields:fields.partial()).parse(a);

@@ -17,6 +17,8 @@ test("EC2 authentication, validation, transactions, static assets and persistenc
 try{
  await start();
  assert.equal((await request("/api/data")).status,401);
+ assert.equal((await request("/api/agents/config")).status,401);
+ assert.equal((await request("/api/agents/models",{method:"POST",body:"{}"})).status,401);
  assert.equal((await request("/api/bridge",{method:"POST",body:"{}"})).status,401);
  const failedImport=await request("/api/import",{method:"POST",headers:{Authorization:"Bearer "+secret},body:JSON.stringify({folders:[{id:"f",name:"test",color:"blue",createdAt:"2026-11-01"}],tasks:[{id:"t",title:"invalid",folderId:"missing"}]})});
  assert.equal(failedImport.status,400);assert.equal((await bridge("list")).data.folders.length,0);
@@ -57,6 +59,10 @@ try{
  assert.equal((await request(callback)).status,401);
  const auth=await request(callback,{headers:{Cookie:stateCookie}});assert.equal(auth.status,303);
  const session=auth.headers.getSetCookie()[0].split(";")[0];
+ const aiConfig=await request("/api/agents/config",{headers:{Cookie:session}});assert.equal(aiConfig.status,200);assert.deepEqual(await aiConfig.json(),{provider:"factchat",ready:false,model:"",baseUrl:"https://factchat-cloud.mindlogic.ai/v1/gateway"});
+ assert.equal((await request("/api/agents/config",{method:"POST",headers:{Cookie:session,Origin:"https://evil.invalid"},body:"{}"})).status,403);
+ const owned=await bridge("create_folder",{name:"우사기",agentId:"usa"});assert.equal(owned.data.agentId,"usa");assert.equal((await bridge("create_folder",{name:"중복",agentId:"usa"})).status,400);assert.equal((await bridge("update_folder",{id:owned.data.id,name:"생활",color:"green"})).data.agentId,"usa");await bridge("delete_folder",{id:owned.data.id});
+
  assert.equal((await request(callback,{headers:{Cookie:stateCookie}})).status,401);
  assert.equal((await request("/api/data",{headers:{Cookie:session}})).status,200);
  assert.equal((await request("/api/data",{method:"POST",headers:{Cookie:session,Origin:"https://evil.invalid"},body:JSON.stringify({action:"delete_task",args:{id:t.data.id}})})).status,403);

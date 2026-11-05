@@ -2,6 +2,10 @@ import {createGoogleAuth} from "./google-auth.mjs";
 import http from "node:http";
 import {kstDay,completionChange,summarizeActivity} from "./activity.mjs";
 import {QUEST_IDS} from "./quest-catalog.mjs";
+import {AGENT_IDS} from "./agent-catalog.mjs";
+import {organizeTasks} from "./agent-planner.mjs";
+import {createFactChat} from "./factchat.mjs";
+import {createAgentStore} from "./agent-store.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {createHmac,timingSafeEqual,randomBytes,randomUUID} from "node:crypto";
 import {mkdirSync,readFileSync,statSync} from "node:fs";
@@ -24,6 +28,9 @@ db.exec("CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,name TEXT NOT NU
 if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="reaction"))db.exec(readFileSync(new URL("./migrations/001_task_reaction.sql",import.meta.url),"utf8"));
 if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="scheduledFor")){db.exec("BEGIN IMMEDIATE");try{db.exec(readFileSync(new URL("./migrations/002_task_activity.sql",import.meta.url),"utf8"));db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}}
 if(!db.prepare("PRAGMA table_info(tasks)").all().some(column=>column.name==="questType"))db.exec(readFileSync(new URL("./migrations/003_task_quest_type.sql",import.meta.url),"utf8"));
+if(!db.prepare("PRAGMA table_info(folders)").all().some(c=>c.name==="agentId")){db.exec("BEGIN IMMEDIATE");try{db.exec(readFileSync(new URL("./migrations/004_folder_agents.sql",import.meta.url),"utf8"));db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}}
+const factchat=createFactChat({configPath:process.env.AI_CONFIG_PATH||resolve(dirname(DB_PATH),"ai-config.json")});
+const agentStore=createAgentStore({db,execute});let planning=false;const planTimes=[];
 const equal=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const sign=payload=>{const p=Buffer.from(JSON.stringify(payload)).toString("base64url");return p+"."+createHmac("sha256",SECRET).update(p).digest("base64url")};
 function verify(token,purpose){try{const [p,s,...extra]=(token||"").split(".");if(extra.length||!equal(s,createHmac("sha256",SECRET).update(p).digest("base64url")))return null;const d=JSON.parse(Buffer.from(p,"base64url").toString());if(d.purpose!==purpose||!Number.isFinite(d.exp)||d.exp<Date.now()/1000||d.exp>Date.now()/1000+(purpose==="login"?120:31*86400)||!d.sub)return null;return d}catch{return null}}
@@ -42,7 +49,7 @@ async function body(req){let data="";for await(const chunk of req){data+=chunk;i
 const text=(v,name,max=200)=>{if(typeof v!=="string"||!v.trim()||v.trim().length>max)throw Error(name+"을 확인해 주세요.");return v.trim()};
 const id=v=>text(v,"ID",100);
 const colors=["pink","blue","yellow","green","purple"];
-function folderArgs(a){return {name:text(a.name,"폴더 이름"),color:colors.includes(a.color)?a.color:(a.color===undefined?"pink":(()=>{throw Error("폴더 색을 확인해 주세요.")})())}}
+function folderArgs(a){if(a.agentId!==undefined&&a.agentId!==null&&!AGENT_IDS.includes(a.agentId))throw Error("담당 친구를 확인해 주세요.");if(a.agentId&&db.prepare("SELECT id FROM folders WHERE agentId=? AND id!=?").get(a.agentId,a.id||""))throw Error("이 친구는 이미 담당 폴더가 있어요.");return {agentId:a.agentId??null,name:text(a.name,"폴더 이름"),color:colors.includes(a.color)?a.color:(a.color===undefined?"pink":(()=>{throw Error("폴더 색을 확인해 주세요.")})())}}
 const taskRow=r=>({...r,done:!!r.done,starred:!!r.starred});
 function list(){const tasks=db.prepare("SELECT * FROM tasks ORDER BY createdAt").all().map(taskRow);return {folders:db.prepare("SELECT * FROM folders ORDER BY createdAt").all(),tasks,activity:summarizeActivity(tasks)}}
 function fields(a,partial=false){
@@ -60,8 +67,8 @@ function fields(a,partial=false){
 function execute(action,a={}){
  if(!a||Array.isArray(a)||typeof a!=="object")throw Error("잘못된 요청이에요.");
  if(action==="list")return list();
- if(action==="create_folder"){const r={id:randomUUID(),...folderArgs(a),createdAt:new Date().toISOString()};db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(r.id,r.name,r.color,r.createdAt);return r}
- if(action==="update_folder"){const key=id(a.id),f=folderArgs(a);if(!db.prepare("UPDATE folders SET name=?,color=? WHERE id=?").run(f.name,f.color,key).changes)throw Error("폴더를 찾을 수 없어요.");return db.prepare("SELECT * FROM folders WHERE id=?").get(key)}
+ if(action==="create_folder"){const r={id:randomUUID(),...folderArgs(a),createdAt:new Date().toISOString()};db.prepare("INSERT INTO folders(id,name,color,createdAt,agentId) VALUES(?,?,?,?,?)").run(r.id,r.name,r.color,r.createdAt,r.agentId);return r}
+ if(action==="update_folder"){const key=id(a.id),current=db.prepare("SELECT * FROM folders WHERE id=?").get(key);if(!current)throw Error("폴더를 찾을 수 없어요.");const f=folderArgs({...a,agentId:a.agentId===undefined?current.agentId:a.agentId});if(!db.prepare("UPDATE folders SET name=?,color=?,agentId=? WHERE id=?").run(f.name,f.color,f.agentId,key).changes)throw Error("폴더를 찾을 수 없어요.");return db.prepare("SELECT * FROM folders WHERE id=?").get(key)}
  if(action==="delete_folder"){const key=id(a.id);db.exec("BEGIN IMMEDIATE");try{db.prepare("UPDATE tasks SET folderId='inbox' WHERE folderId=?").run(key);db.prepare("DELETE FROM folders WHERE id=?").run(key);db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}return{ok:true}}
  if(action==="create_task"){const r={id:randomUUID(),notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,questType:"general",scheduledFor:kstDay(),completedAt:null,createdAt:new Date().toISOString(),...fields(a)};Object.assign(r,completionChange(null,r));if(r.reaction&&!r.done)throw Error("완료한 할 일에만 감정을 남길 수 있어요.");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt,questType) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(r.id,r.title,r.notes,r.folderId,r.due,r.starred,r.done,r.createdAt,r.reaction,r.scheduledFor,r.completedAt,r.questType);return taskRow(r)}
  if(action==="update_task"){const key=id(a.id),f=fields(a,true),current=db.prepare("SELECT * FROM tasks WHERE id=?").get(key);if(!current)throw Error("할 일을 찾을 수 없어요.");Object.assign(f,completionChange(current,f));if(f.reaction&&!(f.done??current.done))throw Error("완료한 할 일에만 감정을 남길 수 있어요.");const keys=Object.keys(f);if(!keys.length)throw Error("수정할 항목이 없어요.");if(!db.prepare("UPDATE tasks SET "+keys.map(k=>k+"=?").join(",")+" WHERE id=?").run(...keys.map(k=>f[k]),key).changes)throw Error("할 일을 찾을 수 없어요.");return taskRow(db.prepare("SELECT * FROM tasks WHERE id=?").get(key))}
@@ -73,7 +80,7 @@ function importSnapshot(a){
  if(db.prepare("SELECT count(*) n FROM tasks").get().n||db.prepare("SELECT count(*) n FROM folders").get().n)throw Error("Import only allowed into empty database");
  db.exec("BEGIN IMMEDIATE");
  try{
- for(const f of a.folders){const p=folderArgs(f);db.prepare("INSERT INTO folders(id,name,color,createdAt) VALUES(?,?,?,?)").run(id(f.id),p.name,p.color,text(f.createdAt,"생성일",100))}
+ for(const f of a.folders){const p=folderArgs(f);db.prepare("INSERT INTO folders(id,name,color,createdAt,agentId) VALUES(?,?,?,?,?)").run(id(f.id),p.name,p.color,text(f.createdAt,"생성일",100),p.agentId)}
  for(const t of a.tasks){const p={notes:"",folderId:"inbox",due:null,starred:0,done:0,reaction:null,questType:"general",scheduledFor:t.scheduledFor??t.due??null,completedAt:null,...fields(t)};if(p.reaction&&!p.done)throw Error("Invalid reaction on incomplete task");db.prepare("INSERT INTO tasks(id,title,notes,folderId,due,starred,done,createdAt,reaction,scheduledFor,completedAt,questType) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id(t.id),p.title,p.notes,p.folderId,p.due,p.starred,p.done,text(t.createdAt,"생성일",100),p.reaction,p.scheduledFor,p.completedAt,p.questType)}
  db.exec("COMMIT");
  }catch(e){db.exec("ROLLBACK");throw e}
@@ -139,6 +146,24 @@ const server=http.createServer(async(req,res)=>{
  if(req.method!=="POST")return json(res,405,{error:"Method not allowed"});
  if(req.headers.origin!==ORIGIN)return json(res,403,{error:"허용되지 않은 요청이에요."});
  const b=await body(req);return json(res,200,execute(b.action,b.args));
+ }
+ if(url.pathname.startsWith("/api/agents/")){
+ if(!authorized(req))return json(res,401,{error:"로그인이 필요해요."});
+ if(req.method==="GET"&&url.pathname==="/api/agents/config")return json(res,200,factchat.publicConfig());
+ if(req.method!=="POST")return json(res,405,{error:"Method not allowed"});
+ if(req.headers.origin!==ORIGIN)return json(res,403,{error:"허용되지 않은 요청이에요."});
+ const b=await body(req);if(!b||typeof b!=="object"||Array.isArray(b))throw Error("잘못된 요청이에요.");
+ if(url.pathname==="/api/agents/models")return json(res,200,{models:await factchat.models(b.apiKey)});
+ if(url.pathname==="/api/agents/config"){if(planning)return json(res,409,{error:"정리가 끝난 뒤 연결 설정을 바꿔주세요."});return json(res,200,b.disconnect===true?factchat.disconnect():await factchat.save(b))}
+ if(url.pathname==="/api/agents/apply")return json(res,200,agentStore.apply(b));
+ if(url.pathname==="/api/agents/plan"){
+ if(!factchat.publicConfig().ready)throw Error("FactChat 키와 모델을 먼저 연결해 주세요.");
+ if(planning)return json(res,409,{error:"친구들이 정리 중이에요. 잠시 기다려주세요."});
+ while(planTimes.length&&planTimes[0]<Date.now()-3600000)planTimes.shift();
+ if(planTimes.length>=30)return json(res,429,{error:"한 시간에 30번까지 부탁할 수 있어요. 잠시 쉬었다 다시 해주세요."});
+ planning=true;planTimes.push(Date.now());try{return json(res,200,agentStore.remember(await organizeTasks({text:b.text,today:kstDay(),generate:factchat.generate})))}finally{planning=false}
+ }
+ return json(res,404,{error:"Not found"});
  }
  if(url.pathname.startsWith("/api/"))return json(res,404,{error:"Not found"});
  if(!["GET","HEAD"].includes(req.method))return json(res,405,{error:"Method not allowed"});
