@@ -11,7 +11,7 @@ const task=(agentId="usa",id="a")=>({id,agentId,title:"책상 정리",notes:"",s
 test("coordinator delegates to independent specialists, bounded concurrency and forced owner",async()=>{
  const calls=[];let active=0,max=0;
  const plan=await organizeTasks({text:"내일 청소하고 발표 준비하고 알바 근무표 보기",today:"2026-11-05",generate:async p=>{calls.push(p);if(p.name==="agent_router")return {assignments:[{agentId:"usa",request:"청소"},{agentId:"rakko",request:"발표"},{agentId:"shisa",request:"근무표"}]};active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,5));active--;return {message:"정리했어요",tasks:[{...task("hachi"),title:p.name,scheduledFor:"2026-11-06"}]}}});
- assert.equal(calls.length,4);assert.equal(plan.calls,4);assert.equal(max,2);assert.deepEqual(plan.tasks.map(t=>t.agentId),["usa","rakko","shisa"]);assert.equal(new Set(plan.tasks.map(t=>t.id)).size,3);assert.match(calls[1].system,/2026-11-05/);
+ assert.equal(JSON.parse(calls[1].input).assigned[0],"청소");assert.ok(!calls[1].input.includes("발표"));assert.equal(calls.length,4);assert.equal(plan.calls,4);assert.equal(max,2);assert.deepEqual(plan.tasks.map(t=>t.agentId),["usa","rakko","shisa"]);assert.equal(new Set(plan.tasks.map(t=>t.id)).size,3);assert.match(calls[1].system,/2026-11-05/);
  await assert.rejects(organizeTasks({text:"x",today:"2026-11-05",generate:async()=>({assignments:[{agentId:"unknown",request:"x"}]})}),/담당/);
  assert.throws(()=>validateTask({...task(),due:"2026-02-31"}),/날짜/);
  await assert.rejects(organizeTasks({text:"",generate:async()=>{throw Error("must not call")}}),/1~12000/);
