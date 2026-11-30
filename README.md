@@ -1,4 +1,21 @@
-# vinext-starter
+# 먼작귀 할 일 노트
+
+치이카와 친구들과 함께 폴더별로 할 일을 관리하는 개인용 웹앱입니다. 모바일과 PC 화면, 다크모드를 지원합니다.
+
+- Google 로그인과 서버 저장
+- 폴더, 중요 표시, 할 날짜, 마감일, 완료 후 감정 스티커
+- 월별 토벌·제초 달력과 퀘스트별 자격증첩
+- FactChat을 통한 자연어 정리: 우사기·시사·쿠리만쥬·랏코·하치와레가 담당 분야를 나눠 정리하고, 수정한 미리보기를 각 폴더에 저장
+
+React 화면은 `app/`, EC2용 Node.js·SQLite 서버와 테스트는 `deploy/ec2/`에 있습니다. EC2 서버는 Node.js 24를 사용합니다. 실행·배포와 인증 설정은 [EC2 안내](deploy/ec2/README.md), [Google 로그인 안내](deploy/ec2/GOOGLE_LOGIN.md)를 참고하세요.
+
+API 키, OAuth 비밀값, 개인 할 일 데이터베이스는 저장소에 포함하지 않습니다. FactChat 키는 앱의 연결 설정에서 입력하며 서버에만 보관합니다.
+
+캐릭터와 스티커의 권리는 각 권리자에게 있습니다. 이미지 출처는 [캐릭터 출처](public/characters/SOURCES.md)에 기록했습니다.
+
+---
+
+## 기반 프로젝트 안내
 
 A clean full-stack starter running on [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and Drizzle support.
 

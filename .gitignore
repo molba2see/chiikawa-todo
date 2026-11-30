@@ -30,6 +30,14 @@ yarn-error.log*
 .env*
 .dev.vars*
 *.pem
+*.key
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+ai-config.json
+ai-config.json.next
+client_secret*.json
+/data/
 
 # Checkout-local tool state
 /.wrangler/
