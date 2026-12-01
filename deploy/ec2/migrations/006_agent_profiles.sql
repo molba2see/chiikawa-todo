@@ -1,0 +1,1 @@
+CREATE TABLE agent_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,instructions TEXT NOT NULL,folderName TEXT NOT NULL,questType TEXT NOT NULL,color TEXT NOT NULL,portraitId TEXT NOT NULL,createdAt TEXT NOT NULL,updatedAt TEXT NOT NULL,deletedAt TEXT);

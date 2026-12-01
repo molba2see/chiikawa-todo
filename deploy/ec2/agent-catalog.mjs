@@ -6,4 +6,6 @@ export const AGENTS=[
 {id:"hachi",name:"하치와레",folderName:"하치와레 · 일정과 챙길 일",questType:"general",color:"pink",role:"약속, 일정, 행정, 연락, 분류가 애매한 일",tone:"친절하고 명확하게. 불확실한 날짜와 세부 내용은 임의로 확정하지 않는다.",portrait:{x:343,w:335,h:374}}
 ];
 export const AGENT_IDS=AGENTS.map(a=>a.id);
-export const agentById=id=>AGENTS.find(a=>a.id===id);
+export const PORTRAITS=Object.fromEntries(AGENTS.map(a=>[a.id,{name:a.name,...a.portrait}]));
+Object.assign(PORTRAITS,{chi:{name:"치이카와",x:0,w:335,h:362},momonga:{name:"모몽가",x:1035,w:419,h:391},kani:{name:"카니",x:3456,w:310,h:424},pajamas:{name:"파자마 파티즈",x:3037,w:415,h:333}});
+export const agentById=(id,agents=AGENTS)=>agents.find(a=>a.id===id);

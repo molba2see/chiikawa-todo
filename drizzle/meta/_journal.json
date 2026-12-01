@@ -36,6 +36,20 @@
       "when": 1793861383959,
       "tag": "0004_opposite_shriek",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796129961248,
+      "tag": "0005_many_devos",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796130942838,
+      "tag": "0006_slippery_nightshade",
+      "breakpoints": true
     }
   ]
 }

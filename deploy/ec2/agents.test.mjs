@@ -16,6 +16,11 @@ test("coordinator delegates to independent specialists, bounded concurrency and 
  assert.throws(()=>validateTask({...task(),due:"2026-02-31"}),/날짜/);
  await assert.rejects(organizeTasks({text:"",generate:async()=>{throw Error("must not call")}}),/1~12000/);
 });
+test("custom agent instructions and schema are used, unspecified dates default to today",async()=>{
+ const custom={id:"agent-custom",name:"카니",role:"독서",tone:"반드시 두 단계로 나누기",instructions:"반드시 두 단계로 나누기",folderName:"독서",questType:"general",color:"pink"};let calls=0;
+ const p=await organizeTasks({text:"책 읽기",today:"2026-12-01",agents:[custom],generate:async args=>{calls++;if(args.name==="agent_router"){assert.deepEqual(args.schema.properties.assignments.items.properties.agentId.enum,["agent-custom"]);return {assignments:[{agentId:"agent-custom",request:"책 읽기"}]}}assert.match(args.system,/반드시 두 단계/);return {message:"정리",tasks:[{title:"책 읽기",notes:"",scheduledFor:null,due:null,starred:false}]}}});
+ assert.equal(calls,2);assert.equal(p.tasks[0].agentId,"agent-custom");assert.equal(p.tasks[0].scheduledFor,"2026-12-01");assert.equal(p.tasks[0].due,null);
+});
 test("FactChat restricts destination, redacts keys, validates models and sends strict schemas",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"chi-factchat-")),configPath=join(dir,"ai.json"),key="test-secret-private-key";const calls=[];let status=200,finish="stop";
  const client=createFactChat({configPath,fetchImpl:async(url,opts)=>{calls.push({url,opts});return {ok:status===200,status,json:async()=>url.includes("/models/")?{data:[{id:"valid",type:"llm"},{id:"image",type:"image"}]}:{choices:[{finish_reason:finish,message:{content:'{"ok":true}'}}]}}}});
@@ -25,8 +30,8 @@ test("FactChat restricts destination, redacts keys, validates models and sends s
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
 test("apply is atomic, uses owned folders, rejects tampering and is idempotent",()=>{
- const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE folders(id TEXT,name TEXT,color TEXT,agentId TEXT UNIQUE); CREATE TABLE tasks(id TEXT,title TEXT,folderId TEXT,done INTEGER,scheduledFor TEXT,questType TEXT); CREATE TABLE agent_plans(id TEXT PRIMARY KEY,preview TEXT,createdAt TEXT,appliedAt TEXT,result TEXT)");let n=0,fail=false;
- const store=createAgentStore({db,execute:(action,a)=>{if(action==="create_folder"){const f={id:"f"+(++n),...a};db.prepare("INSERT INTO folders VALUES(?,?,?,?)").run(f.id,f.name,f.color,f.agentId);return f}if(fail)throw Error("write failed");const t={id:"t"+(++n),...a};db.prepare("INSERT INTO tasks VALUES(?,?,?,?,?,?)").run(t.id,t.title,t.folderId,0,t.scheduledFor,t.questType);return t}});
+ const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE folders(id TEXT,name TEXT,color TEXT,agentId TEXT UNIQUE); CREATE TABLE tasks(id TEXT,title TEXT,folderId TEXT,done INTEGER,scheduledFor TEXT,questType TEXT,deletedAt TEXT); CREATE TABLE agent_plans(id TEXT PRIMARY KEY,preview TEXT,createdAt TEXT,appliedAt TEXT,result TEXT)");let n=0,fail=false;
+ const store=createAgentStore({db,execute:(action,a)=>{if(action==="create_folder"){const f={id:"f"+(++n),...a};db.prepare("INSERT INTO folders VALUES(?,?,?,?)").run(f.id,f.name,f.color,f.agentId);return f}if(fail)throw Error("write failed");const t={id:"t"+(++n),...a};db.prepare("INSERT INTO tasks(id,title,folderId,done,scheduledFor,questType) VALUES(?,?,?,?,?,?)").run(t.id,t.title,t.folderId,0,t.scheduledFor,t.questType);return t}});
  try{const plan={id:"p",tasks:[task()],createdAt:new Date().toISOString()};store.remember(plan);assert.throws(()=>store.apply({planId:"p",tasks:[task("usa","intruder")]}),/항목/);fail=true;assert.throws(()=>store.apply({planId:"p",tasks:plan.tasks}),/write failed/);assert.equal(db.prepare("SELECT count(*) n FROM folders").get().n,0);fail=false;
  const first=store.apply({planId:"p",tasks:plan.tasks});assert.equal(first.created.length,1);assert.equal(db.prepare("SELECT questType FROM tasks").get().questType,"weeding");assert.equal(store.apply({planId:"p",tasks:plan.tasks}).alreadyApplied,true);assert.equal(db.prepare("SELECT count(*) n FROM tasks").get().n,1);
  store.remember({...plan,id:"p2"});assert.equal(store.apply({planId:"p2",tasks:plan.tasks}).skipped.length,1);assert.equal(db.prepare("SELECT count(*) n FROM folders").get().n,1);
