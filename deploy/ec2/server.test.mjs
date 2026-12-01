@@ -30,7 +30,7 @@ try{
  assert.equal((await bridge("create_task",{title:"bad quest",questType:"fake"})).status,400);
  assert.equal((await bridge("update_task",{id:t.data.id,questType:"fake"})).status,400);
  assert.equal(t.data.questType,"general");
- assert.equal((await bridge("update_task",{id:t.data.id,questType:"work"})).data.questType,"work");
+ assert.equal((await bridge("update_task",{id:t.data.id,questType:"work"})).data.questType,"general");await bridge("update_folder",{id:f.data.id,name:"시험",color:"blue",questType:"work"});assert.equal((await bridge("list")).data.tasks.find(row=>row.id===t.data.id).questType,"work");
 
  assert.equal((await bridge("create_task",{title:"bad day",scheduledFor:"2026-02-31"})).status,400);
  const planned=await bridge("create_task",{title:"달력 판정",scheduledFor:new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"})});assert.equal(planned.status,200);assert.equal(planned.data.completedAt,null);
@@ -73,9 +73,12 @@ try{
  const favicon=await request("/favicon.svg");assert.equal(favicon.status,200);assert.equal(favicon.headers.get("content-type"),"image/svg+xml");assert.ok((await favicon.text()).includes("data:image/png;base64,"));
  const image=await request("/characters/chiikawa.png");assert.equal(image.status,200);assert.equal(image.headers.get("content-type"),"image/png");
  await stop();await start();
- const persisted=(await bridge("list")).data.tasks[0];assert.equal(persisted.title,"브라우저 저장");assert.equal(persisted.done,true);assert.equal(persisted.reaction,"usa-07");assert.equal(persisted.questType,"work");assert.equal((await bridge("list")).data.activity.licenses.find(l=>l.id==="work").count,1);
+ const persisted=(await bridge("list")).data.tasks[0];assert.equal(persisted.title,"브라우저 저장");assert.equal(persisted.done,true);assert.equal(persisted.reaction,"usa-07");assert.equal(persisted.questType,"general");assert.equal((await bridge("list")).data.activity.licenses.find(l=>l.id==="work").count,0);
  await bridge("delete_task",{id:t.data.id});assert.equal((await bridge("list")).data.tasks.length,0);
- 
+
+ const questFolder=await bridge("create_folder",{name:"폴더 종류",questType:"raid"});const inherited=await bridge("create_task",{title:"폴더 귀속",folderId:questFolder.data.id,questType:"alcohol"});assert.equal(inherited.data.questType,"raid");
+ await bridge("delete_task",{id:inherited.data.id});await bridge("update_folder",{id:questFolder.data.id,name:"폴더 종류",color:"green",questType:"weeding"});assert.equal((await bridge("restore_task",{id:inherited.data.id})).data.questType,"weeding");
+ const originalDates=(await bridge("list")).data.tasks.find(t=>t.id===inherited.data.id);const movedQuest=await bridge("update_task",{id:inherited.data.id,folderId:"inbox"});assert.equal(movedQuest.data.questType,"general");assert.equal(movedQuest.data.scheduledFor,originalDates.scheduledFor);await bridge("delete_task",{id:inherited.data.id});await bridge("delete_folder",{id:questFolder.data.id});
  const nowDay=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"});
  const noDate=await bridge("create_task",{title:"날짜 없음"});assert.equal(noDate.data.scheduledFor,nowDay);
  const nullDate=await bridge("create_task",{title:"빈 날짜",scheduledFor:null});assert.equal(nullDate.data.scheduledFor,nowDay);
@@ -95,7 +98,7 @@ try{
  assert.equal((await profileRequest({...custom.data,instructions:"한 단계로 정리"})).data.instructions,"한 단계로 정리");
  await profileRequest({action:"delete",id:custom.data.id});const removed=(await bridge("list")).data;assert.ok(!removed.agents.some(a=>a.id===custom.data.id));assert.equal(removed.folders.find(f=>f.id===ownedCustom.data.id).agentId,null);assert.ok(removed.tasks.some(t=>t.id===customTask.data.id));
  await stop();await start();assert.ok(!(await bridge("list")).data.agents.some(a=>a.id===custom.data.id));
- 
+
  const sorted=rows=>rows.toSorted((a,b)=>a.sortOrder-b.sortOrder).map(t=>t.id);
  const orderBefore=(await bridge("list")).data.tasks;const chosen=[noDate.data.id,future.data.id],hiddenBefore=sorted(orderBefore).filter(id=>!chosen.includes(id));
  assert.equal((await bridge("reorder_tasks",{ids:[future.data.id,noDate.data.id]})).status,200);const orderAfter=(await bridge("list")).data.tasks;assert.deepEqual(sorted(orderAfter).filter(id=>chosen.includes(id)),[future.data.id,noDate.data.id]);assert.deepEqual(sorted(orderAfter).filter(id=>!chosen.includes(id)),hiddenBefore);
@@ -108,4 +111,3 @@ try{
  await bridge("update_task",{id:"old-task",done:true,reaction:"hachi-02"});await stop();await start();assert.equal((await bridge("list")).data.tasks[0].reaction,"hachi-02");
 }finally{await stop();rmSync(dir,{recursive:true,force:true})}
 });
-
